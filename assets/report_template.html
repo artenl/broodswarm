@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load test report</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --s-blue: #257de0; --s-orange: #f47230; --s-red: #ec4647;
+  --good: #0aac23; --critical: #dc3c3d; --good-text: #006c10; --critical-text: #b42a2b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --s-blue: #338ced; --s-orange: #e76624; --s-red: #eb6263;
+    --good-text: #53c556; --critical-text: #f08a8a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 28px 20px 48px; }
+h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; }
+h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+.sub { color: var(--ink2); margin: 0; overflow-wrap: anywhere; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 16px 18px; margin-top: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 18px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tile .k { color: var(--ink2); font-size: 12px; }
+.tile .v { font-size: 24px; font-weight: 650; margin-top: 2px; }
+.tile .u { font-size: 13px; font-weight: 400; color: var(--ink2); margin-left: 3px; }
+.checks { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.check { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 4px 12px; }
+.check b.pass { color: var(--good-text); } .check b.fail { color: var(--critical-text); }
+.legend { display: flex; gap: 16px; color: var(--ink2); font-size: 12px; margin: 6px 0 2px; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart text.end { fill: var(--ink); font-size: 11.5px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.14);
+  white-space: nowrap; display: none; z-index: 2; }
+.tip .h { color: var(--ink2); margin-bottom: 3px; }
+.tip .r { display: flex; gap: 8px; align-items: center; }
+.tip .r i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.tip .r span { flex: 1; } .tip .r b { font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink2); font-weight: 500; font-size: 12px; }
+th:first-child, td:first-child { text-align: left; }
+details summary { cursor: pointer; font-weight: 600; }
+details .scroll { max-height: 360px; overflow: auto; margin-top: 10px; }
+code { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--ink2); overflow-wrap: anywhere; }
+.empty { color: var(--ink2); padding: 24px 0; text-align: center; }
+.note { margin-top: 14px; border: 1px solid var(--border); border-left: 4px solid var(--s-orange); background: var(--surface);
+  border-radius: 8px; padding: 10px 14px; }
+@media print { .card, .tile { break-inside: avoid; } details .scroll { max-height: none; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const D = /*__DATA__*/null;
+const T = {
+  fr: { title: "Rapport de test de charge", users: "utilisateurs virtuels", started: "démarré le", interrupted: "interrompu",
+    requests: "Requêtes", throughput: "Débit", errRate: "Taux d'échec", rps: "req/s", failures: "échecs",
+    thr: "Débit dans le temps", thrSub: "Requêtes terminées par seconde",
+    lat: "Latence dans le temps", latSub: "Millisecondes, par seconde de test",
+    hist: "Distribution des latences", histSub: "Nombre de requêtes par tranche de latence (ms)",
+    reqS: "Requêtes/s", failS: "Échecs/s", errors: "Erreurs", error: "Erreur", count: "Nombre", share: "Part",
+    table: "Données par seconde", sec: "Seconde", pass: "OK", fail: "ÉCHEC", limit: "limite",
+    error_rate_pct: "Taux d'échec (%)", p95_ms: "Latence p95 (ms)", noData: "Aucune requête mesurée.",
+    cmd: "Commande", sent: "envoyés", received: "reçus", andMore: "et plus", elapsed: "durée", rateCap: "plafond",
+    saturated: "Le générateur de charge était lui-même saturé (retard de la boucle au p95 : {lag} ms). Les latences sont surestimées et le débit sous-estimé : relancez avec moins d'utilisateurs ou un plafond de débit.",
+    inFlight: "{n} requêtes attendaient une réponse depuis plus d'une seconde à la fin du test ; elles ne sont pas comptées. Des réponses se perdent peut-être : essayez un --timeout plus court.",
+    allFailed: "Aucune requête n'a réussi : les latences ci-dessous mesurent des échecs, pas le service." },
+  en: { title: "Load test report", users: "virtual users", started: "started", interrupted: "interrupted",
+    requests: "Requests", throughput: "Throughput", errRate: "Failure rate", rps: "req/s", failures: "failures",
+    thr: "Throughput over time", thrSub: "Requests completed per second",
+    lat: "Latency over time", latSub: "Milliseconds, per second of test",
+    hist: "Latency distribution", histSub: "Number of requests per latency band (ms)",
+    reqS: "Requests/s", failS: "Failures/s", errors: "Errors", error: "Error", count: "Count", share: "Share",
+    table: "Per-second data", sec: "Second", pass: "PASS", fail: "FAIL", limit: "limit",
+    error_rate_pct: "Failure rate (%)", p95_ms: "p95 latency (ms)", noData: "No request was measured.",
+    cmd: "Command", sent: "sent", received: "received", andMore: "and above", elapsed: "elapsed", rateCap: "cap",
+    saturated: "The load generator itself was saturated (event-loop lag p95: {lag} ms). Latencies are overstated and throughput understated: run again with fewer users or a rate cap.",
+    inFlight: "{n} requests had been waiting over a second for a reply when the test ended; they are not counted. Replies may be getting lost: try a lower --timeout.",
+    allFailed: "No request succeeded: the latencies below measure failures, not the service." }
+};
+const L = T[D && D.lang] || T.en;
+const loc = D && D.lang === "fr" ? "fr-FR" : "en-US";
+const nf = (v, d) => v == null ? "–" : Number(v).toLocaleString(loc, { maximumFractionDigits: d == null ? (Math.abs(v) < 100 ? 1 : 0) : d });
+const NS = "http://www.w3.org/2000/svg";
+function h(tag, attrs, html) { const e = document.createElement(tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; return e; }
+function s(tag, attrs, parent, text) { const e = document.createElementNS(NS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function niceMax(v) { if (!(v > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
+function bytes(n) { const u = ["o", "ko", "Mo", "Go"], e = ["B", "kB", "MB", "GB"]; let i = 0; while (n >= 1000 && i < 3) { n /= 1000; i++; } return nf(n, i ? 1 : 0) + " " + (D.lang === "fr" ? u : e)[i]; }
+
+const W = 900, H = 250, M = { l: 52, r: 96, t: 12, b: 28 };
+function frame(card, yMax, right) {
+  const box = h("div", { class: "chart" }); card.appendChild(box);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, null); box.appendChild(svg);
+  const mr = right == null ? M.r : right, pw = W - M.l - mr, ph = H - M.t - M.b;
+  const y = v => M.t + ph - (v / yMax) * ph;
+  for (let i = 0; i <= 4; i++) {
+    const v = yMax * i / 4, yy = y(v);
+    s("line", { x1: M.l, x2: M.l + pw, y1: yy, y2: yy, stroke: i ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }, svg);
+    s("text", { x: M.l - 8, y: yy + 4, "text-anchor": "end" }, svg, nf(v));
+  }
+  const tip = h("div", { class: "tip" }); box.appendChild(tip);
+  return { box, svg, tip, pw, ph, y, mr };
+}
+function placeTip(f, tip, px) {
+  tip.style.display = "block";
+  const bw = f.box.clientWidth, x = px / W * bw, tw = tip.offsetWidth;
+  tip.style.left = (x + 14 + tw > bw ? x - tw - 14 : x + 14) + "px"; tip.style.top = "8px";
+}
+function lineChart(card, t, series) {
+  const vals = series.flatMap(q => q.values).filter(v => v != null);
+  const yMax = niceMax(Math.max(1e-9, ...vals)), f = frame(card, yMax);
+  const n = t.length, x = i => M.l + (n > 1 ? i / (n - 1) : 0.5) * f.pw;
+  const step = Math.max(1, Math.ceil(n / 8));
+  for (let i = 0; i < n; i += step) s("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, f.svg, t[i] + " s");
+  const ends = [];
+  series.forEach(q => {
+    let d = "", pen = false, last = -1;
+    q.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + f.y(v).toFixed(1); pen = true; last = i; });
+    if (d) s("path", { d, fill: "none", stroke: q.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, f.svg);
+    if (n === 1 && last === 0) s("circle", { cx: x(0), cy: f.y(q.values[0]), r: 4, fill: q.color, stroke: "var(--surface)", "stroke-width": 2 }, f.svg);
+    if (last >= 0) ends.push({ name: q.name, y: f.y(q.values[last]), x: x(last) });
+  });
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+  ends.forEach(e => s("text", { class: "end", x: Math.min(e.x + 8, W - f.mr + 8), y: e.y + 4 }, f.svg, e.name));
+  const cross = s("line", { y1: M.t, y2: M.t + f.ph, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, f.svg);
+  const dots = series.map(q => s("circle", { r: 4, fill: q.color, stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }, f.svg));
+  const hit = s("rect", { x: M.l, y: M.t, width: f.pw, height: f.ph, fill: "transparent" }, f.svg);
+  hit.addEventListener("mousemove", ev => {
+    const r = f.svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W;
+    const i = n > 1 ? Math.max(0, Math.min(n - 1, Math.round((px - M.l) / f.pw * (n - 1)))) : 0;
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    let rows = "";
+    series.forEach((q, k) => {
+      const v = q.values[i];
+      if (v == null) dots[k].setAttribute("visibility", "hidden");
+      else { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", f.y(v)); dots[k].setAttribute("visibility", "visible"); }
+      rows += `<div class="r"><i style="background:${q.color}"></i><span>${esc(q.name)}</span><b>${nf(v)}${q.unit || ""}</b></div>`;
+    });
+    f.tip.innerHTML = `<div class="h">${t[i]} s</div>` + rows; placeTip(f, f.tip, x(i));
+  });
+  hit.addEventListener("mouseleave", () => { cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); f.tip.style.display = "none"; });
+}
+function barChart(card, bins) {
+  const yMax = niceMax(Math.max(...bins.map(b => b.count))), f = frame(card, yMax, 16);
+  const n = bins.length, bw = f.pw / n, base = M.t + f.ph;
+  const step = Math.max(1, Math.ceil(n / 8));
+  bins.forEach((b, i) => {
+    const x0 = M.l + i * bw + 1, w = Math.max(1, bw - 2), top = f.y(b.count), r = Math.min(4, w / 2, base - top);
+    if (b.count > 0) s("path", { d: `M${x0},${base}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + w - r}Q${x0 + w},${top} ${x0 + w},${top + r}V${base}Z`, fill: "var(--s-blue)" }, f.svg);
+    if (i % step === 0) s("text", { x: M.l + i * bw, y: H - 8, "text-anchor": "middle" }, f.svg, nf(b.lo));
+    const hit = s("rect", { x: M.l + i * bw, y: M.t, width: bw, height: f.ph, fill: "transparent" }, f.svg);
+    hit.addEventListener("mousemove", () => {
+      const range = b.hi == null ? `≥ ${nf(b.lo)} ms` : `${nf(b.lo)} – ${nf(b.hi)} ms`;
+      f.tip.innerHTML = `<div class="h">${range}</div><div class="r"><i style="background:var(--s-blue)"></i><span>${L.requests}</span><b>${nf(b.count, 0)}</b></div>`;
+      placeTip(f, f.tip, M.l + (i + 0.5) * bw);
+    });
+    hit.addEventListener("mouseleave", () => { f.tip.style.display = "none"; });
+  });
+}
+function card(app, title, sub, legend) {
+  const c = h("section", { class: "card" }, `<h2>${title}</h2><p class="sub">${sub}</p>`);
+  if (legend) c.appendChild(h("div", { class: "legend" }, legend.map(q => `<span><i style="background:${q.color}"></i>${esc(q.name)}</span>`).join("")));
+  app.appendChild(c); return c;
+}
+
+(function render() {
+  const app = document.getElementById("app");
+  if (!D) { app.innerHTML = '<p class="empty">No data embedded in this report.</p>'; return; }
+  document.documentElement.lang = D.lang; document.title = L.title + " – " + D.meta.target;
+  const m = D.meta, S = D.summary, lat = S.latency_ms;
+  const when = new Date(m.started).toLocaleString(loc);
+  app.appendChild(h("header", {}, `<h1>${L.title}</h1><p class="sub">${esc(m.target)}</p>
+    <p class="sub">${esc(m.protocol.toUpperCase())} · ${nf(m.users, 0)} ${L.users} · ${L.elapsed} ${nf(S.elapsed_s)} s${m.rate_limit ? ` · ${L.rateCap} ${nf(m.rate_limit)} ${L.rps}` : ""} · ${L.started} ${esc(when)}${m.interrupted ? ` · ${L.interrupted}` : ""}</p>`));
+  if (D.checks.length) app.appendChild(h("div", { class: "checks" }, D.checks.map(c =>
+    `<span class="check"><b class="${c.passed ? "pass" : "fail"}">${c.passed ? "✓ " + L.pass : "✕ " + L.fail}</b> · ${L[c.name] || esc(c.name)} : ${nf(c.value, 2)} (${L.limit} ${nf(c.limit, 2)})</span>`).join("")));
+  const notes = [];
+  if (S.generator && S.generator.saturated) notes.push(L.saturated.replace("{lag}", nf(S.generator.loop_lag_p95_ms, 0)));
+  if (S.requests && S.failures === S.requests) notes.push(L.allFailed);
+  if (S.stalled_at_end) notes.push(L.inFlight.replace("{n}", nf(S.stalled_at_end, 0)));
+  notes.forEach(n => app.appendChild(h("div", { class: "note" }, esc(n))));
+  const tiles = [[L.requests, nf(S.requests, 0), ""], [L.throughput, nf(S.rps), L.rps], [L.errRate, nf(S.error_rate, 2), "%"],
+    ["p50", nf(lat.p50), "ms"], ["p95", nf(lat.p95), "ms"], ["p99", nf(lat.p99), "ms"]];
+  app.appendChild(h("div", { class: "tiles" }, tiles.map(t => `<div class="tile"><div class="k">${t[0]}</div><div class="v">${t[1]}<span class="u">${t[2]}</span></div></div>`).join("")));
+  app.appendChild(h("p", { class: "sub", style: "margin-top:10px" },
+    `min ${nf(lat.min)} ms · ${D.lang === "fr" ? "moyenne" : "mean"} ${nf(lat.mean)} ms · p90 ${nf(lat.p90)} ms · max ${nf(lat.max)} ms · ${bytes(S.bytes_sent)} ${L.sent} · ${bytes(S.bytes_received)} ${L.received}`));
+  if (!S.requests) { app.appendChild(h("p", { class: "empty" }, L.noData)); return; }
+  const X = D.series;
+  const thr = [{ name: L.reqS, color: "var(--s-blue)", values: X.rps }, { name: L.failS, color: "var(--s-red)", values: X.eps }];
+  lineChart(card(app, L.thr, L.thrSub, thr), X.t, thr);
+  const lt = [{ name: "p95", color: "var(--s-orange)", values: X.p95, unit: " ms" }, { name: "p50", color: "var(--s-blue)", values: X.p50, unit: " ms" }];
+  lineChart(card(app, L.lat, L.latSub, lt), X.t, lt);
+  if (D.histogram.length) barChart(card(app, L.hist, L.histSub), D.histogram);
+  if (S.errors.length) {
+    const c = card(app, L.errors, `${nf(S.failures, 0)} ${L.failures}`);
+    c.appendChild(h("table", {}, `<tr><th>${L.error}</th><th>${L.count}</th><th>${L.share}</th></tr>` + S.errors.map(e =>
+      `<tr><td>${esc(e.label)}</td><td>${nf(e.count, 0)}</td><td>${nf(e.count / S.requests * 100, 2)} %</td></tr>`).join("")));
+  }
+  const det = h("details", { class: "card" }, `<summary>${L.table}</summary><div class="scroll"><table><tr><th>${L.sec}</th><th>${L.reqS}</th><th>${L.failS}</th><th>p50 (ms)</th><th>p95 (ms)</th></tr>` +
+    X.t.map((t, i) => `<tr><td>${t}</td><td>${nf(X.rps[i], 0)}</td><td>${nf(X.eps[i], 0)}</td><td>${nf(X.p50[i])}</td><td>${nf(X.p95[i])}</td></tr>`).join("") + "</table></div>");
+  app.appendChild(det);
+  app.appendChild(h("p", { class: "sub", style: "margin-top:16px" }, `${L.cmd} : <code>${esc(m.command)}</code>`));
+})();
+</script>
+</body>
+</html>
